@@ -13,6 +13,7 @@ import { wrapFactorySource } from "@utils/patches";
 import { Patch, PatchReplacement } from "@utils/types";
 import { WebpackRequire } from "@vencord/discord-types/webpack";
 
+import { dispatchWaitFor } from "./dispatchWaitFor";
 import { getStringFindChecker } from "./findMatching";
 import { AnyModuleFactory, AnyWebpackRequire, MaybePatchedModuleFactory, PatchedModuleFactory } from "./types";
 import { _blacklistBadModules, _initWebpack, factoryListeners, moduleListeners, waitForSubscriptions, wreq } from "./webpack";
@@ -429,50 +430,14 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, moduleId: Prop
         }
     }
 
-    for (const [filter, callback] of waitForSubscriptions) {
-        try {
-            if (filter(exports)) {
-                waitForSubscriptions.delete(filter);
-                callback(exports, moduleId);
-                continue;
-            }
-        } catch (err) {
-            logger.error(
-                "Error while filtering or firing callback for Webpack waitFor subscription:\n", err,
-                "\n\nModule exports:", exports,
-                "\n\nFilter:", filter,
-                "\n\nCallback:", callback
-            );
-        }
-
-        if (typeof exports !== "object") {
-            continue;
-        }
-
-        for (const exportKey in exports) {
-            try {
-                // Some exports might have not been initialized yet due to circular imports, so try catch it.
-                try {
-                    var exportValue = exports[exportKey];
-                } catch {
-                    continue;
-                }
-
-                if (exportValue != null && filter(exportValue)) {
-                    waitForSubscriptions.delete(filter);
-                    callback(exportValue, moduleId);
-                    break;
-                }
-            } catch (err) {
-                logger.error(
-                    "Error while filtering or firing callback for Webpack waitFor subscription:\n", err,
-                    "\n\nExport value:", exports,
-                    "\n\nFilter:", filter,
-                    "\n\nCallback:", callback
-                );
-            }
-        }
-    }
+    dispatchWaitFor(exports, moduleId, waitForSubscriptions, (kind, err, _value, filter, callback) => {
+        logger.error(
+            "Error while filtering or firing callback for Webpack waitFor subscription:\n", err,
+            kind === "filter/callback" ? "\n\nModule exports:" : "\n\nExport value:", exports,
+            "\n\nFilter:", filter,
+            "\n\nCallback:", callback
+        );
+    });
 
     return factoryReturn;
 }

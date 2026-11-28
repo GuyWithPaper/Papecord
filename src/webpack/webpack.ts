@@ -25,6 +25,7 @@ import { escapeRegExp } from "@utils/text";
 import type { FluxStore } from "@vencord/discord-types";
 import type { ModuleExports, ModuleFactory, WebpackRequire } from "@vencord/discord-types/webpack";
 
+import { storeNameFilter } from "./dispatchWaitFor";
 import type { AnyModuleFactory, AnyWebpackRequire } from "./types";
 
 const logger = new Logger("Webpack");
@@ -74,8 +75,7 @@ export const filters = {
         filter.$$vencordProps = [...code];
         return filter;
     },
-    byStoreName: (name: StoreNameFilter): FilterFn => m =>
-        m.constructor?.displayName === name,
+    byStoreName: (name: StoreNameFilter): FilterFn => storeNameFilter(name),
 
     componentByCode: (...code: CodeFilter): FilterFn => {
         const byCodeFilter = filters.byCode(...code);
