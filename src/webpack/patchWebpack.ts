@@ -13,6 +13,7 @@ import { wrapFactorySource } from "@utils/patches";
 import { Patch, PatchReplacement } from "@utils/types";
 import { WebpackRequire } from "@vencord/discord-types/webpack";
 
+import { getStringFindChecker } from "./findMatching";
 import { AnyModuleFactory, AnyWebpackRequire, MaybePatchedModuleFactory, PatchedModuleFactory } from "./types";
 import { _blacklistBadModules, _initWebpack, factoryListeners, moduleListeners, waitForSubscriptions, wreq } from "./webpack";
 
@@ -491,6 +492,9 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
 
     const patchedBy = new Set<string>();
 
+    // Scan the module source once for every string find instead of once per patch
+    const includesFind = getStringFindChecker(patches, originalFactoryCode);
+
     for (let i = 0; i < patches.length; i++) {
         const patch = patches[i];
 
@@ -506,7 +510,7 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
         }
 
         const moduleMatches = typeof patch.find === "string"
-            ? originalFactoryCode.includes(patch.find)
+            ? includesFind(patch.find)
             : (patch.find.global && (patch.find.lastIndex = 0), patch.find.test(originalFactoryCode));
 
         if (!moduleMatches) {
