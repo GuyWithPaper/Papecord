@@ -28,6 +28,8 @@ import definePlugin, { OptionType } from "@utils/types";
 import { CustomEmoji, Message, ReactionEmoji, User } from "@vencord/discord-types";
 import { ChannelStore, Constants, FluxDispatcher, React, RestAPI, useEffect, useLayoutEffect, UserStore, UserSummaryItem } from "@webpack/common";
 
+import { announceUnknownUsers } from "./announceUsers";
+
 interface ReactionCacheEntry {
     fetched: boolean;
     users: Map<string, User>;
@@ -54,12 +56,7 @@ function fetchReactions(msg: Message, emoji: ReactionEmoji, type: number) {
         oldFormErrors: true
     })
         .then(res => {
-            for (const user of res.body) {
-                FluxDispatcher.dispatch({
-                    type: "USER_UPDATE",
-                    user
-                });
-            }
+            announceUnknownUsers(res.body, id => UserStore.getUser(id), action => FluxDispatcher.dispatch(action));
 
             FluxDispatcher.dispatch({
                 type: "MESSAGE_REACTION_ADD_USERS",
