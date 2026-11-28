@@ -344,7 +344,7 @@ function sendMsgNotif(titleString: string, content: string, message: Message) {
                 content: content,
                 useBase64Icon: true,
                 icon: result,
-                sourceApp: "Vencord"
+                sourceApp: "Papecord"
             };
 
             sendToOverlay(msgData);
@@ -363,7 +363,7 @@ function sendOtherNotif(content: string, titleString: string) {
         content: content,
         useBase64Icon: false,
         icon: "default",
-        sourceApp: "Vencord"
+        sourceApp: "Papecord"
     };
     sendToOverlay(msgData);
 }
@@ -374,7 +374,7 @@ async function sendToOverlay(notif: NotificationObject) {
         return;
     }
     const apiObject: ApiObject = {
-        sender: "Vencord",
+        sender: "Papecord",
         target: "xsoverlay",
         command: "SendNotification",
         jsonData: JSON.stringify(notif),

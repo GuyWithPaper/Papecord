@@ -61,14 +61,14 @@ function createVencordMenuItems(): MenuItemConstructorOptions[] {
         { type: "separator" },
         {
             id: "vencord",
-            label: "Vencord",
+            label: "Papecord",
             submenu: [
                 {
-                    label: "About Vencord",
+                    label: "About Papecord",
                     click: () => openAboutWindow()
                 },
                 {
-                    label: "Update Vencord",
+                    label: "Update Papecord",
                     visible: !IS_UPDATER_DISABLED,
                     async click(_item, window) {
                         if (isUpdating) return;
@@ -77,15 +77,15 @@ function createVencordMenuItems(): MenuItemConstructorOptions[] {
                         try {
                             const updateAvailable = await updater.fetchUpdate();
                             if (!updateAvailable) {
-                                return notify(window, "No Update Available", "You are already using the latest version of Vencord.");
+                                return notify(window, "No Update Available", "You are already using the latest version of Papecord.");
                             }
 
                             const result = await updater.applyUpdate();
                             if (!result) {
-                                return notify(window, "Update Failed", "Failed to apply the update for Vencord.");
+                                return notify(window, "Update Failed", "Failed to apply the update for Papecord.");
                             }
 
-                            await notify(window, "Update Successful", "Now relaunching Vencord to apply the update.");
+                            await notify(window, "Update Successful", "Now relaunching Papecord to apply the update.");
                             app.relaunch();
                             app.exit();
                         } catch (e) {
