@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Repo = 'GuyWithPaper/Vencord'
+$Repo = 'GuyWithPaper/Papecord'
 $Dist = Join-Path $env:APPDATA 'Vencord\dist'
 $Files = 'patcher.js', 'preload.js', 'renderer.js', 'renderer.css'
 $Uninstall = $env:VC_ARG -eq 'uninstall'

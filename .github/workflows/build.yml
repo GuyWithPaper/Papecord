@@ -1,5 +1,6 @@
 name: Build DevBuild
 on:
+    workflow_dispatch:
     push:
         branches:
             - main
@@ -55,8 +56,8 @@ jobs:
                   echo "release_tag=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
             - name: Upload DevBuild as release
-              # forks publish their own devbuild release so their built-in updater pulls from the fork
-              if: github.repository == 'Vendicated/Vencord' || github.event.repository.fork
+              # Papecord publishes its own devbuild release so its built-in updater pulls from this repo
+              if: github.repository == 'Vendicated/Vencord' || github.repository == 'GuyWithPaper/Papecord'
               run: |
                   gh release view devbuild > /dev/null 2>&1 || gh release create devbuild --target "$GITHUB_SHA" --latest --title "DevBuild $RELEASE_TAG" --notes "Automatic build of the main branch"
                   gh release upload devbuild --clobber dist/*
