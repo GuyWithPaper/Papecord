@@ -49,6 +49,17 @@ test("regex finds are ignored by the string checker and do not break it", () => 
     assertSameAsIncludes(patches, "p4;");
 });
 
+test("falls back to includes when the matcher cannot be built", () => {
+    const patches = Array.from({ length: 6000 }, (_, i) => patch(String.fromCharCode(0x4E00 + (i % 3000)) + String.fromCharCode(0x4E00 + ((i * 7) % 3000))));
+    const code = "abc" + String.fromCharCode(0x4E00, 0x4E00 + 7) + "xyz";
+    assertSameAsIncludes(patches, code);
+});
+
+test("duplicate finds across patches give the same answer for each", () => {
+    const patches = [...finds(MATCHER_MIN_PATTERNS * 2), patch("p3;"), patch("p3;"), patch("missing;"), patch("missing;")];
+    assertSameAsIncludes(patches, "x p3; y");
+});
+
 test("empty-string find matches everything, like includes", () => {
     const patches = [...finds(MATCHER_MIN_PATTERNS * 2), patch("")];
     assert.equal(getStringFindChecker(patches, "anything")(""), true);

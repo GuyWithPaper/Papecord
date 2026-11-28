@@ -48,6 +48,12 @@ test("has() tells whether a pattern is part of the automaton", () => {
     assert.equal(m.has("b"), false);
 });
 
+test("refuses pattern sets whose table would be unreasonably large", () => {
+    // 3000 distinct code units x ~6000 states would need tens of millions of table entries
+    const wide = Array.from({ length: 6000 }, (_, i) => String.fromCharCode(0x4E00 + (i % 3000)) + String.fromCharCode(0x4E00 + ((i * 7) % 3000)));
+    assert.throws(() => new StringMultiMatcher(wide), RangeError);
+});
+
 test("randomized differential against includes", () => {
     let seed = 12345;
     const rand = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;

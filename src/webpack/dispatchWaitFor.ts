@@ -7,6 +7,7 @@
 type FilterFn = ((mod: any) => boolean) & { $$vencordStoreName?: string; };
 type CallbackFn = (module: any, id: PropertyKey) => void;
 export type WaitForErrorKind = "filter/callback" | "export filter/callback";
+type OnError = (kind: WaitForErrorKind, err: unknown, value: unknown, filter: FilterFn, callback: CallbackFn) => void;
 
 /** Matches a Flux store by its displayName. Tagged so dispatch can compare names without calling it. */
 export function storeNameFilter(name: string): FilterFn {
@@ -28,25 +29,59 @@ function readDisplayName(m: any): unknown {
 /**
  * Hands a freshly loaded module's exports to every pending waitFor subscription whose filter matches.
  *
- * Same results, order and error reporting as checking each subscription against the exports one by one,
- * but each export is read once per module (not once per subscription), and store-name filters
- * compare a displayName read once per export instead of being called.
+ * Same results, order and error reporting as checking each subscription against the live exports one by one.
+ * Until the first callback runs, exports cannot change (filters and export getters are pure), so each export is
+ * read once and store-name filters compare a displayName read once per export instead of being called.
+ * Once any callback has run, it may have changed the exports, so the rest of the dispatch reads them live.
  */
-export function dispatchWaitFor(
-    exports: any,
-    moduleId: PropertyKey,
-    subscriptions: Map<FilterFn, CallbackFn>,
-    onError: (kind: WaitForErrorKind, err: unknown, value: unknown, filter: FilterFn, callback: CallbackFn) => void
-) {
-    let topName: unknown = THREW;
-    let topNameRead = false;
-    let nested: any[] | undefined;
-    let nestedNames: unknown[] | undefined;
-
+export function dispatchWaitFor(exports: any, moduleId: PropertyKey, subscriptions: Map<FilterFn, CallbackFn>, onError: OnError) {
     const isObject = typeof exports === "object";
 
+    let callbackRan = false;
+    let topName: unknown = THREW;
+    let topNameRead = false;
+    let keys: string[] | undefined;
+    let values: unknown[] | undefined;
+    let names: unknown[] | undefined;
+
+    /** The nested export scan for one subscription, reading live exports. Starts at keys[from] when continuing a snapshot scan. */
+    const scanLive = (filter: FilterFn, callback: CallbackFn, from?: number) => {
+        const visit = (exportKey: string) => {
+            try {
+                // Some exports might have not been initialized yet due to circular imports, so try catch it.
+                try {
+                    var exportValue = exports[exportKey];
+                } catch {
+                    return false;
+                }
+
+                if (exportValue != null && filter(exportValue)) {
+                    subscriptions.delete(filter);
+                    callback(exportValue, moduleId);
+                    return true;
+                }
+            } catch (err) {
+                onError("export filter/callback", err, exportValue, filter, callback);
+            }
+            return false;
+        };
+
+        if (from === undefined) {
+            for (const exportKey in exports) {
+                if (visit(exportKey)) break;
+            }
+        } else {
+            // Continue the key list a for-in would have taken at the start of this scan:
+            // keys deleted meanwhile are skipped, keys added meanwhile are not visited
+            for (let i = from; i < keys!.length; i++) {
+                if (!(keys![i] in exports)) continue;
+                if (visit(keys![i])) break;
+            }
+        }
+    };
+
     for (const [filter, callback] of subscriptions) {
-        const storeName = filter.$$vencordStoreName;
+        const storeName = callbackRan ? undefined : filter.$$vencordStoreName;
 
         try {
             let matches: boolean;
@@ -62,6 +97,7 @@ export function dispatchWaitFor(
 
             if (matches) {
                 subscriptions.delete(filter);
+                callbackRan = true;
                 callback(exports, moduleId);
                 continue;
             }
@@ -73,32 +109,46 @@ export function dispatchWaitFor(
             continue;
         }
 
-        if (nested === undefined) {
-            nested = [];
+        if (callbackRan) {
+            scanLive(filter, callback);
+            continue;
+        }
+
+        if (keys === undefined) {
+            keys = [];
+            values = [];
             for (const exportKey in exports) {
-                // Some exports might have not been initialized yet due to circular imports, so try catch it.
+                keys.push(exportKey);
                 try {
-                    var exportValue = exports[exportKey];
+                    values.push(exports[exportKey]);
                 } catch {
-                    continue;
+                    values.push(THREW);
                 }
-                if (exportValue != null) nested.push(exportValue);
             }
         }
 
-        if (storeName !== undefined && nestedNames === undefined) {
-            nestedNames = nested.map(readDisplayName);
+        if (storeName !== undefined && names === undefined) {
+            names = values!.map(v => v === THREW || v == null ? THREW : readDisplayName(v));
         }
 
-        for (let i = 0; i < nested.length; i++) {
-            const value = nested[i];
+        for (let i = 0; i < keys.length; i++) {
+            if (callbackRan) {
+                // A callback threw during this scan and may have changed the exports
+                scanLive(filter, callback, i);
+                break;
+            }
+
+            const value = values![i];
+            if (value === THREW || value == null) continue;
+
             try {
                 const matches = storeName === undefined
                     ? filter(value)
-                    : nestedNames![i] === THREW ? filter(value) : nestedNames![i] === storeName;
+                    : names![i] === THREW ? filter(value) : names![i] === storeName;
 
                 if (matches) {
                     subscriptions.delete(filter);
+                    callbackRan = true;
                     callback(value, moduleId);
                     break;
                 }

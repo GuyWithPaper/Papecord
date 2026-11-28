@@ -59,7 +59,7 @@ function makeStore(name: string) {
 }
 
 /** Runs both implementations on identical fresh setups and compares everything observable */
-function assertEquivalent(makeExports: () => any, makeSubs: (log: string[], track: Map<object, string>) => Array<[Filter, Callback]>) {
+function assertEquivalent(makeExports: () => any, makeSubs: (log: string[], track: Map<object, string>, exports: any) => Array<[Filter, Callback]>) {
     const run = (impl: typeof upstreamDispatch) => {
         const log: string[] = [];
         const track = new Map<object, string>();
@@ -69,7 +69,7 @@ function assertEquivalent(makeExports: () => any, makeSubs: (log: string[], trac
             : JSON.stringify(v);
         const subs = new Map<Filter, Callback>();
         const names = new Map<Filter, string>();
-        makeSubs(log, track).forEach(([f, cb], i) => {
+        makeSubs(log, track, exports).forEach(([f, cb], i) => {
             names.set(f, `sub${i}`);
             subs.set(f, (m, id) => { log.push(`cb sub${i} ${label(m)} ${String(id)}`); cb(m, id); });
         });
@@ -144,6 +144,69 @@ test("function exports are only checked at the top level", () => {
         () => Object.assign(function Comp() { }, { inner: makeStore("S") }),
         () => [[storeNameFilter("S"), () => { }], [m => typeof m === "function", () => { }]]
     );
+});
+
+test("a callback replacing an export is seen by later subscriptions", () => {
+    assertEquivalent(
+        () => ({ a: makeStore("A"), b: { x: 1 } }),
+        (_log, _track, exports) => [
+            [storeNameFilter("A"), () => { exports.a = makeStore("B"); }],
+            [storeNameFilter("B"), () => { }],
+        ]
+    );
+});
+
+test("a callback adding an export is seen by later subscriptions", () => {
+    assertEquivalent(
+        () => ({ a: makeStore("A") }),
+        (_log, _track, exports) => [
+            [byProps("x"), () => { }],
+            [storeNameFilter("A"), () => { exports.z = makeStore("Late"); }],
+            [storeNameFilter("Late"), () => { }],
+        ]
+    );
+});
+
+test("a throwing callback that deletes and replaces exports mid-scan", () => {
+    assertEquivalent(
+        () => ({ a: makeStore("S"), b: makeStore("S"), c: makeStore("S"), d: makeStore("T") }),
+        (_log, _track, exports) => [
+            [byProps("nothing"), () => { }],
+            [storeNameFilter("S"), () => { delete exports.b; exports.c = makeStore("T"); throw new Error("cb"); }],
+            [storeNameFilter("T"), () => { }],
+        ]
+    );
+});
+
+test("a top-level callback mutating exports before the nested scan", () => {
+    assertEquivalent(
+        () => Object.assign(makeStore("S"), { inner: makeStore("X") }),
+        (_log, _track, exports) => [
+            [byProps("zzz"), () => { }],
+            [storeNameFilter("S"), () => { exports.inner = makeStore("S"); throw new Error("top cb"); }],
+            [storeNameFilter("X"), () => { }],
+        ]
+    );
+});
+
+test("randomized differential with callbacks that mutate exports and throw", () => {
+    let seed = 99;
+    const rand = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+    const names = ["A", "B", "C"];
+
+    for (let i = 0; i < 1500; i++) {
+        const shape = Array.from({ length: 1 + rand(5) }, (_, k) => [`k${k}`, rand(4) ? names[rand(3)] : null] as const);
+        const actions = Array.from({ length: 1 + rand(6) }, () => ({ name: names[rand(3)], op: rand(5), key: `k${rand(6)}`, to: names[rand(3)], throws: rand(3) === 0 }));
+        assertEquivalent(
+            () => Object.fromEntries(shape.map(([k, n]) => [k, n ? makeStore(n) : { other: 1 }])),
+            (_log, _track, exports) => actions.map(a => [storeNameFilter(a.name), () => {
+                if (a.op === 0) exports[a.key] = makeStore(a.to);
+                else if (a.op === 1) delete exports[a.key];
+                else if (a.op === 2) exports[a.key + "new"] = makeStore(a.to);
+                if (a.throws) throw new Error("cb");
+            }])
+        );
+    }
 });
 
 test("subscriptions added by a callback during dispatch are visited too", () => {

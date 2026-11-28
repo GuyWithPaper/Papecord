@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+/** Upper bound on DFA table size (16 MB of Int32). Vencord's real patch finds need ~0.5M entries */
+export const MAX_TABLE_ENTRIES = 1 << 22;
+
 /**
  * Finds which of many literal patterns occur in a text with a single pass over the text (Aho–Corasick, compiled to a DFA).
  *
@@ -36,6 +39,12 @@ export class StringMultiMatcher {
             }
         }
         this.columns = columns;
+
+        // states <= 1 + total pattern length. Refuse before allocating anything big
+        const maxStates = 1 + this.patterns.reduce((sum, p) => sum + p.length, 0);
+        if (maxStates * columns > MAX_TABLE_ENTRIES) {
+            throw new RangeError(`StringMultiMatcher: ${maxStates} states x ${columns} columns exceeds ${MAX_TABLE_ENTRIES} table entries`);
+        }
 
         // Trie. goto[state][column] = child state or -1
         const trie: Int32Array[] = [new Int32Array(columns).fill(-1)];
